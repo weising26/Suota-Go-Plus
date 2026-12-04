@@ -298,9 +298,15 @@ namespace suota_pgp.Droid.Services
 
             string json = Serialize(device);
 
-            string fileName = Constants.AppFileName + " " + device.BtAddress + " " +
-                              DateTime.Now.ToString().Replace(':', '-').Replace('/', '-') +
-                              ".json";
+            // The Bluetooth address and locale date strings contain characters
+            // (e.g. ':' and '/') that are illegal on the phone's FAT external
+            // storage, so sanitise the whole filename before writing.
+            string safeAddress = device.BtAddress?.Replace(':', '-') ?? "unknown";
+            string timestamp = DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss");
+            string fileName = Constants.AppFileName + " " + safeAddress + " " + timestamp + ".json";
+
+            foreach (char c in Path.GetInvalidFileNameChars())
+                fileName = fileName.Replace(c, '-');
 
             string fullPath = Path.Combine(_path, fileName);
 
