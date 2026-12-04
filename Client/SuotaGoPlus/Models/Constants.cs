@@ -13,11 +13,11 @@ namespace suota_pgp.Model
 
         public const int PatchLength = 6;
 
-        public const int RetryCount = 3;
+        public const int RetryCount = 6;
 
         public const int HeaderSize = 0x40;
 
-        public const int DelayMS = 10;
+        public const int DelayMS = 25;
 
         /// <summary>
         /// Suota Commands
