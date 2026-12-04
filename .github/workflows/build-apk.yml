@@ -1,0 +1,84 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ net8-maui-port ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    env:
+      PROJECT: Client/SuotaGoPlus/SuotaGoPlus.csproj
+      # Throwaway, committed signing key so every build is upgrade-compatible.
+      KEYSTORE: ${{ github.workspace }}/Client/SuotaGoPlus/ci.keystore
+      KEY_ALIAS: suota
+      STORE_PASS: suotapass
+      KEY_PASS: suotapass
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Install MAUI Android workload
+        run: dotnet workload install maui-android
+
+      - name: Install Android SDK packages
+        run: |
+          set -e
+          SDKMANAGER="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+
+      - name: Restore
+        run: dotnet restore "$PROJECT"
+
+      - name: Publish signed APK
+        run: |
+          dotnet publish "$PROJECT" -c Release -f net10.0-android \
+            -p:AndroidPackageFormat=apk \
+            -p:AndroidKeyStore=true \
+            -p:AndroidSigningKeyStore="$KEYSTORE" \
+            -p:AndroidSigningKeyAlias="$KEY_ALIAS" \
+            -p:AndroidSigningStorePass="$STORE_PASS" \
+            -p:AndroidSigningKeyPass="$KEY_PASS"
+
+      - name: Collect APKs
+        run: |
+          mkdir -p artifacts
+          find . -name "*-Signed.apk" -exec cp {} artifacts/ \; || true
+          find . -path "*/bin/Release/*" -name "*.apk" -exec cp {} artifacts/ \; || true
+          ls -la artifacts
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: suota-go-plus-apk
+          path: artifacts/*.apk
+          if-no-files-found: error
+
+      - name: Publish APK to a GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag 2>/dev/null || true
+          gh release create latest artifacts/*.apk \
+            --repo "$GITHUB_REPOSITORY" \
+            --target net8-maui-port \
+            --title "Latest Suota Go+ APK" \
+            --notes "Auto-built from net8-maui-port on $(date -u +%Y-%m-%dT%H:%MZ). Tap the .apk below to install."
